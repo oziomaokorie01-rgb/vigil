@@ -1,0 +1,107 @@
+<!-- client.html -->
+<!DOCTYPE html>
+<html>
+<head>
+    <title>VIGIL Chat</title>
+    <style>
+        body { font-family: system-ui; max-width: 800px; margin: 50px auto; }
+        #chat { border: 1px solid #ccc; padding: 20px; height: 400px; overflow-y: scroll; }
+        .message { margin: 10px 0; }
+        .user { color: #0066cc; }
+        .assistant { color: #333; }
+        .tool-call { background: #f5f5f5; padding: 10px; margin: 5px 0; border-radius: 4px; font-size: 0.9em; }
+        input { width: 100%; padding: 10px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h1>VIGIL Chat</h1>
+    <div id="chat"></div>
+    <input type="text" id="message" placeholder="Ask VIGIL..." onkeypress="if(event.key==='Enter') sendMessage()">
+    
+    <script>
+        const TOKEN = "eyJhbGc..."; // Get this from your auth endpoint
+        const ws = new WebSocket(`ws://localhost:8000/ws/chat?token=${TOKEN}`);
+        const chatDiv = document.getElementById('chat');
+        
+        ws.onopen = () => {
+            console.log('Connected');
+            addMessage('system', 'Connected to VIGIL');
+        };
+        
+        ws.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+            handleMessage(msg);
+        };
+        
+        ws.onerror = (error) => {
+            console.error('WebSocket error:', error);
+        };
+        
+        ws.onclose = () => {
+            addMessage('system', 'Disconnected');
+        };
+        
+        function sendMessage() {
+            const input = document.getElementById('message');
+            const message = input.value.trim();
+            if (!message) return;
+            
+            addMessage('user', message);
+            ws.send(JSON.stringify({
+                type: 'chat',
+                payload: { message }
+            }));
+            input.value = '';
+        }
+        
+        function handleMessage(msg) {
+            switch (msg.type) {
+                case 'tool_call_start':
+                    addToolCall(`🔧 Calling ${msg.payload.name}...`);
+                    break;
+                case 'tool_call_end':
+                    addToolCall(`✓ ${msg.payload.name} completed`);
+                    break;
+                case 'token':
+                    appendToLastAssistant(msg.payload.content);
+                    break;
+                case 'done':
+                    addMessage('system', `Done (${msg.payload.tool_calls?.length || 0} tool calls)`);
+                    break;
+                case 'error':
+                    addMessage('error', msg.payload.message);
+                    break;
+                case 'pong':
+                    console.log('Pong received');
+                    break;
+            }
+        }
+        
+        function addMessage(role, content) {
+            const div = document.createElement('div');
+            div.className = `message ${role}`;
+            div.textContent = content;
+            chatDiv.appendChild(div);
+            chatDiv.scrollTop = chatDiv.scrollHeight;
+        }
+        
+        function addToolCall(content) {
+            const div = document.createElement('div');
+            div.className = 'tool-call';
+            div.textContent = content;
+            chatDiv.appendChild(div);
+            chatDiv.scrollTop = chatDiv.scrollHeight;
+        }
+        
+        function appendToLastAssistant(content) {
+            let lastAssistant = chatDiv.querySelector('.message.assistant:last-child');
+            if (!lastAssistant) {
+                addMessage('assistant', content);
+            } else {
+                lastAssistant.textContent += content;
+                chatDiv.scrollTop = chatDiv.scrollHeight;
+            }
+        }
+    </script>
+</body>
+</html>
